@@ -128,6 +128,9 @@ class SettingsTest(unittest.TestCase):
         xtb = "$coord angs\n    0.000000    0.000000    0.117000   O\n    1.500000    0.757000   -0.467000   H\n" \
               "    0.000000   -0.757000   -0.467000   h\n$end"
         self.assertEqual(est.stoichiometry_from_geometry(xtb, rows), "H2O", "xtb $coord block: x y z element")
+        orca_scan = "O 0.0 0.0 0.0\nH 0.957 0.0 0.0\nH -0.240 0.927 0.0\n----\n%geom\nScan\n" \
+                    "B 0 1 = 0.90 , 1.10 , 3\nA 1 0 2 = 100.00 , 120.00 , 3\nend\nend"
+        self.assertEqual(est.stoichiometry_from_geometry(orca_scan, rows), "H2O", "stops at the --- separator")
 
     def test_gaussian_theory_aliases_and_unrestricted(self):
         template = {"variables": {

@@ -238,10 +238,13 @@ def option_label(variable, value):
 
 def stoichiometry_from_geometry(geometry, atom_rows):
     """Formula (C, H first) from engine-formatted geometry text: first column is a symbol or atomic number,
-    except in an xtb $coord block (x y z element)."""
+    except in an xtb $coord block (x y z element). Parsing ends at a '---' line, after which the editor
+    writes constraints or scan coordinates (ORCA, Q-Chem, PQS)."""
     symbols = list(atom_rows)  # periodic-table order, so index + 1 is the atomic number
     counts = {}
     for line in str(geometry).splitlines():
+        if re.match(r"\s*-{3,}", line):
+            break
         tokens = line.replace(",", " ").split()
         if not tokens or tokens[0].startswith("$"):  # xtb/Turbomole data groups ($coord, $end, ...)
             continue
