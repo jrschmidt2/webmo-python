@@ -57,6 +57,55 @@ a coordinate scan, pass `scan_points` (and `scan_optimized=True` for relaxed sca
 estimates common job types, methods and basis sets, for elements up to krypton; otherwise
 `result["seconds"]` is -1. The timing data is fetched once per `WebMOREST` object.
 
+## Molecular dynamics
+
+WebMO 27 (Enterprise or Cloud) runs classical molecular dynamics with GROMACS and Tinker. An MD
+project is a chain of jobs, each from one of the engine's templates: **MD Equilibrate** builds and
+equilibrates the system from a structure, **MD Production** continues it, and **MD Analyze
+Trajectory** analyzes a production run. WebMO gives no run-time estimate for MD jobs.
+
+A GROMACS Equilibrate job takes the structure as a PDB file, with `submit_job(structure=...)`.
+`util.pdb_from_id()` fetches one from the RCSB Protein Data Bank; mmCIF files are not accepted
+(very large entries are mmCIF only: convert them to PDB first). A force field has no parameters for
+ligands, so leave them out with the `removeResidues` variable (and `removeChains` for chains it
+can't model); `util.pdb_contents()` lists the structure's chains and HETATM residues.
+
+```python
+from webmo import WebMOREST, util
+
+rest = WebMOREST("https://server/cgi-bin/webmo/rest.cgi", "alice")
+templates = rest.get_templates("gromacs")
+
+pdb = util.pdb_from_id("1a3n")
+print(util.pdb_contents(pdb)["hetero"])     # {'HEM': 4, 'HOH': 451}
+equilibrate = rest.generate_input(templates["MD Equilibrate"], {"removeResidues": "HEM"})
+job = rest.submit_job("hemoglobin", equilibrate, "gromacs", ppn=8, structure=pdb)
+rest.wait_for_job(job)
+
+production = rest.generate_input(templates["MD Production"], {"simTime": "1000"})   # ps
+run = rest.submit_job("hemoglobin 1 ns", production, "gromacs", ppn=8, checkpoint_job=job)
+```
+
+Omitted template variables take the listing's defaults, including the force field's own settings
+(cutoffs, electrostatics, time step). A Production or Analyze job continues the job given as
+`checkpoint_job`; WebMO refuses it (HTTP 422, with the reason) if that job has no saved system.
+
+An MD job's results (`get_job_results`) hold `properties.molecular_dynamics`: the system, the
+stages, the simulated time, the performance, the diffusion constant of a liquid, the output files,
+and every plotted series (energies, RMSD, RMSF, RDF, ...) by column:
+
+```python
+results = rest.get_job_results(run)
+summary = util.get_md_summary(results)       # everything but the series' data
+print(summary["simulated_time"], list(summary["series"]))
+energies = util.get_md_series(results, "energies")
+temperature = energies["columns"]["temperature"]   # energies["units"]["temperature"] == "K"
+frame = util.get_md_series(results, "energies", as_dataframe=True)   # needs pandas
+```
+
+A series of more than 10,000 rows comes with every n-th row (`every`); the job's CSV files, in
+its archive (`get_job_archive`), have them all.
+
 ## Sessions and credentials
 
 `WebMOREST(base_url, username, password)` logs in and creates a REST session, by default for 24 hours.

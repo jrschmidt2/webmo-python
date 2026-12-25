@@ -638,7 +638,8 @@ class WebMOREST:
         WebMOREST._check_status(r)
         return r.json()["jobNumber"]
         
-    def submit_job(self, job_name, input_contents, engine, queue=None, nodes=1, ppn=1, **kwargs):
+    def submit_job(self, job_name, input_contents, engine, queue=None, nodes=1, ppn=1, structure=None,
+                   checkpoint_job=None, **kwargs):
         """Submits and executes a new WebMO job
         
         This call submits and executes a new job to a computational engine, generating a new WebMO job,
@@ -651,16 +652,30 @@ class WebMOREST:
             queue(str, optional): The name of the queue in which to submit the job_name (required for external queues)
             nodes(int, optional): The number of nodes to use; defaults to 1
             ppn(int, optional): The number of cores per node to use; defaults to 1
+            structure(str, optional): For a molecular dynamics Prepare and equilibrate job (GROMACS,
+                Amber), the PDB file's text (see util.pdb_from_id); WebMO 27 or later. mmCIF is not
+                accepted: convert it to PDB first
+            checkpoint_job(int, optional): The job this one continues: for a molecular dynamics
+                Production or Analyze trajectory job, the job whose system or trajectory it uses; for
+                other engines, the job whose checkpoint file it restarts from
             **kwargs(optional): Additional optional fields such as nodeType [PBS],
             resourceList (aka constraints) [SGE/SLURM], timeLimit [SLURM], gpus [SLURM]
-            
+
         Returns:
             The the job number of the new job, upon success.
+
+        Raises:
+            requests.exceptions.HTTPError: The job was refused; for a 422 (e.g. a Production job whose
+                starting job has no saved system), the server's reason is in the message.
         """
-        
+
         params = self._auth.copy()
         params.update({'jobName' : job_name, 'engine' : engine, 'inputFile': input_contents,
             'queue': queue, 'nodes': nodes, 'ppn': ppn, **kwargs})
+        if structure is not None:
+            params['structure'] = structure
+        if checkpoint_job is not None:
+            params['checkpointFile'] = str(int(checkpoint_job))
         r = requests.post(self._base_url + '/jobs', data=params, headers=self._auth_headers, timeout=self._timeout)
         WebMOREST._check_status(r)
         return r.json()["jobNumber"]
